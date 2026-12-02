@@ -5,7 +5,7 @@
             <!-- li stays display:list-item so it keeps its number; layout goes on the inner div -->
             <li v-for="step in guides[os]" :key="step.text">
                 <div class="flex flex-col gap-1">
-                    <span>{{ $t(step.text) }}</span>
+                    <span class="font-semibold text-highlighted">{{ $t(step.text) }}</span>
                     <span v-if="step.links" class="flex flex-wrap gap-x-4 gap-y-1">
                         <a
                             v-for="link in step.links"
@@ -17,6 +17,14 @@
                             >{{ $t(link.label) }}</a
                         >
                     </span>
+                    <!-- Settings without a command are easy to skip, so they get a callout -->
+                    <UAlert
+                        v-if="step.note"
+                        color="warning"
+                        variant="subtle"
+                        icon="i-lucide-triangle-alert"
+                        :title="$t(step.note)"
+                    />
                     <div v-if="step.command" class="flex items-start gap-1">
                         <pre class="grow overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono text-xs">{{
                             step.command
@@ -33,6 +41,29 @@
                 </div>
             </li>
         </ol>
+        <details v-if="troubleshooting[os]" class="text-sm">
+            <summary class="cursor-pointer text-muted">{{ $t("localBuildSetupTroubleshooting") }}</summary>
+            <ul class="flex flex-col gap-3 pt-2 pl-5 list-disc">
+                <li v-for="item in troubleshooting[os]" :key="item.text">
+                    <div class="flex flex-col gap-1">
+                        <span>{{ $t(item.text) }}</span>
+                        <div v-if="item.command" class="flex items-start gap-1">
+                            <pre class="grow overflow-x-auto rounded-md bg-muted px-2 py-1 font-mono text-xs">{{
+                                item.command
+                            }}</pre>
+                            <UButton
+                                size="xs"
+                                variant="ghost"
+                                icon="i-lucide-copy"
+                                :aria-label="$t('localBuildSetupCopy')"
+                                :title="$t('localBuildSetupCopy')"
+                                @click="copy(item.command)"
+                            />
+                        </div>
+                    </div>
+                </li>
+            </ul>
+        </details>
     </div>
 </template>
 
@@ -92,14 +123,33 @@ const guides = {
         simStep,
     ],
     windows: [
-        { text: "localBuildSetupWslInstall", links: [LINKS.wsl], command: "wsl --install" },
-        { text: "localBuildSetupWinDocker", links: [LINKS.dockerWindows, LINKS.dockerWsl] },
-        { text: "localBuildSetupWslTools", command: "sudo apt update && sudo apt install -y git python3" },
+        { text: "localBuildSetupWslInstall", links: [LINKS.wsl], command: "wsl --install -d Ubuntu" },
+        {
+            text: "localBuildSetupWinDocker",
+            links: [LINKS.dockerWindows, LINKS.dockerWsl],
+            note: "localBuildSetupWinDockerWsl",
+        },
+        { text: "localBuildSetupWslDefault", command: "wsl --set-default Ubuntu" },
+        {
+            text: "localBuildSetupWslCheck",
+            command: "git --version && python3 --version && docker run --rm hello-world",
+        },
         { text: "localBuildSetupWslClone", command: `cd ~\n${CLONE}` },
         { text: "localBuildSetupStart", command: START },
         { text: "localBuildSetupWslToken" },
         simStep,
     ],
+};
+
+// Ubuntu's default package sources are plain http, which some networks block
+const aptHttps = {
+    text: "localBuildSetupTroubleAptHttp",
+    command: "sudo grep -rl http:// /etc/apt/sources.list* | xargs sudo sed -i 's|http://|https://|g'\nsudo apt update",
+};
+
+const troubleshooting = {
+    linux: [aptHttps],
+    windows: [{ text: "localBuildSetupTroubleWslDocker" }, { text: "localBuildSetupTroubleDockerPull" }, aptHttps],
 };
 
 const osItems = [

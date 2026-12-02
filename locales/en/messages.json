@@ -10382,13 +10382,19 @@
         "message": "Start the build daemon in the firmware folder. The first build also creates the Docker builder image, which takes several minutes. On Apple Silicon it runs natively as arm64."
     },
     "localBuildSetupWslInstall": {
-        "message": "Install WSL2 with Ubuntu: open PowerShell as administrator, run this command, then restart Windows."
+        "message": "Install WSL2 with Ubuntu: open PowerShell as administrator, run this command, then restart Windows. Afterwards, open Ubuntu from the Start menu once to create your Linux user."
     },
     "localBuildSetupWinDocker": {
-        "message": "Install Docker Desktop and start it. Under Settings → Resources → WSL integration, enable your Ubuntu distribution."
+        "message": "Install Docker Desktop and start it."
     },
-    "localBuildSetupWslTools": {
-        "message": "Open the Ubuntu terminal and install git and Python 3:"
+    "localBuildSetupWinDockerWsl": {
+        "message": "Then, in Docker Desktop, open Settings → Resources → WSL integration and switch on Ubuntu. Without this, the docker command is missing inside Ubuntu."
+    },
+    "localBuildSetupWslDefault": {
+        "message": "In PowerShell, make Ubuntu the default WSL distribution. Docker Desktop adds its own docker-desktop distribution, which otherwise may open instead of Ubuntu:"
+    },
+    "localBuildSetupWslCheck": {
+        "message": "Open the Ubuntu terminal and run all remaining commands there. Ubuntu already includes git and Python 3. This checks them and that Docker works inside Ubuntu:"
     },
     "localBuildSetupWslClone": {
         "message": "Clone the firmware into your Linux home folder. Avoid /mnt/c: builds there are much slower."
@@ -10397,7 +10403,19 @@
         "message": "Paste the token it prints into the Token field above and click Connect. The Windows browser reaches the daemon inside WSL at http://127.0.0.1:8742. Flashing over USB happens in the browser on Windows, not in WSL."
     },
     "localBuildSetupSimulation": {
-        "message": "Optional, for the Simulation tab: the same daemon runs software-in-the-loop simulations. The first one builds a second Docker image (pyndiflight-sil, with ROS 2 and micro-ROS), which takes 10 minutes or more and several GB. The 3D visualization is served on 127.0.0.1, port 5000 or a free port if 5000 is taken, and the blackbox logs land in logs-mockup/ in the firmware folder. After updating the firmware checkout, restart the daemon."
+        "message": "Optional, for the Simulation tab: the same daemon runs software-in-the-loop simulations. The first one builds a second Docker image (pyndiflight-sil), which takes several minutes. The 3D visualization is served on 127.0.0.1, port 5000 or a free port if 5000 is taken, and the blackbox logs land in logs-mockup/ in the firmware folder. After updating the firmware checkout, restart the daemon."
+    },
+    "localBuildSetupTroubleshooting": {
+        "message": "Troubleshooting"
+    },
+    "localBuildSetupTroubleWslDocker": {
+        "message": "\"docker: command not found\" in Ubuntu: Docker Desktop must be running, with Ubuntu switched on under Settings → Resources → WSL integration. If Ubuntu isn't listed there, make it the default distribution (step 3) and restart Docker Desktop."
+    },
+    "localBuildSetupTroubleDockerPull": {
+        "message": "hello-world or the image build can't download anything: check the proxy under Docker Desktop's Settings → Resources → Proxies. Use the proxy your network requires, or none if it has no proxy."
+    },
+    "localBuildSetupTroubleAptHttp": {
+        "message": "apt hangs or fails on archive.ubuntu.com: your network may block plain http, which Ubuntu uses by default. Switch the package sources to https. The Docker images already do this."
     },
     "localBuildSetupLinkDockerEngine": {
         "message": "Install Docker Engine"
