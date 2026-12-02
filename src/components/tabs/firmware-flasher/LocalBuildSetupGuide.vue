@@ -77,7 +77,9 @@ import { i18n } from "@/js/localization";
 const $t = inject("$t", (key, params) => i18n.getMessage(key, params));
 
 const REPO_URL = "https://github.com/tudelft/indiflight.git";
-const CLONE = `git clone --recurse-submodules ${REPO_URL}\ncd indiflight`;
+// The default branch (master) lacks the current start.py and Docker images
+const FIRMWARE_BRANCH = "modular_drone2";
+const CLONE = `git clone --recurse-submodules -b ${FIRMWARE_BRANCH} ${REPO_URL}\ncd indiflight`;
 const START = "python3 start.py";
 
 const LINKS = {
