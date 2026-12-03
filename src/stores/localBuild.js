@@ -8,6 +8,8 @@ const STORAGE_KEY = "localBuilder";
 const MAX_LOG_LINES = 5000;
 const FINISHED_STATES = ["success", "failed", "cancelled", "stopped"];
 const SAFE_ARTIFACT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.hex$/;
+/** remote.env variables the remote_flash_* make targets need */
+export const REMOTE_ENV_KEYS = ["REMOTE_IP", "REMOTE_USER", "REMOTE_PASSWORD"];
 
 /** @typedef {"boards" | "profiles"} ConfigKind */
 
@@ -41,8 +43,16 @@ export const useLocalBuildStore = defineStore("localBuild", () => {
     /** User edits; null means "use the repo file unchanged" */
     const editedText = reactive({ boards: null, profiles: null });
 
-    // Build options
-    const options = reactive({ debug: null, extraFlags: "", clean: false });
+    // Build options. target: a remote_flash_* make target, or null to build the hex for this flasher
+    const options = reactive({ debug: null, extraFlags: "", clean: false, target: null });
+    /** make targets the daemon offers; older daemons list none */
+    const remoteTargets = computed(() => info.value?.remoteTargets ?? []);
+
+    // remote.env in the firmware folder, as loaded and as edited
+    const remoteEnv = reactive({ loaded: false, exists: false, path: "", saved: {}, values: {} });
+    const remoteEnvModified = computed(() =>
+        REMOTE_ENV_KEYS.some((k) => (remoteEnv.values[k] ?? "") !== (remoteEnv.saved[k] ?? "")),
+    );
 
     // Current job
     const job = ref(null);
@@ -111,6 +121,26 @@ export const useLocalBuildStore = defineStore("localBuild", () => {
         closeStream = null;
         client.value = null;
         status.value = "disconnected";
+    }
+
+    function applyRemoteEnv(response) {
+        const values = Object.fromEntries(REMOTE_ENV_KEYS.map((k) => [k, response.values[k] ?? ""]));
+        Object.assign(remoteEnv, {
+            loaded: true,
+            exists: response.exists,
+            path: response.path,
+            saved: values,
+            values: { ...values },
+        });
+    }
+
+    /** Read remote.env from disk; discards edits. */
+    async function loadRemoteEnv() {
+        applyRemoteEnv(await client.value.remoteEnv());
+    }
+
+    async function saveRemoteEnv() {
+        applyRemoteEnv(await client.value.saveRemoteEnv({ ...remoteEnv.values }));
     }
 
     async function refreshInfo() {
@@ -221,6 +251,9 @@ export const useLocalBuildStore = defineStore("localBuild", () => {
             extraFlags: options.extraFlags.trim(),
             clean: options.clean,
         };
+        if (options.target) {
+            request.target = options.target;
+        }
         if (boardModified.value) {
             request.boardText = editedText.boards;
         }
@@ -230,6 +263,10 @@ export const useLocalBuildStore = defineStore("localBuild", () => {
         starting.value = true;
         let id;
         try {
+            // make reads remote.env from the working tree, so edits have to be on disk first
+            if (options.target && remoteEnvModified.value) {
+                await saveRemoteEnv();
+            }
             ({ id } = await client.value.startBuild(request));
             job.value = await client.value.job(id);
         } finally {
@@ -283,6 +320,11 @@ export const useLocalBuildStore = defineStore("localBuild", () => {
         parsedProfile,
         merged,
         options,
+        remoteTargets,
+        remoteEnv,
+        remoteEnvModified,
+        loadRemoteEnv,
+        saveRemoteEnv,
         job,
         log,
         progress,

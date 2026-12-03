@@ -170,6 +170,12 @@ Project facts that aren't obvious from the code. The ledger rules above don't ap
   `success | failed | cancelled | stopped`.
 - `BuildConfigPreview.vue` takes a `source` store (the local build store by default).
   `DaemonConnection.vue` is the shared URL/token/status block.
+- The flasher's "Make target" runs a `remote_flash_*` goal of the firmware's `make/remote_flash.mk` instead of
+  building the hex: make uploads over SSH and flashes on a companion computer. It reads `remote.env` in the
+  firmware repo, which `RemoteEnvEditor.vue` edits through the daemon's `/api/remote-env`. The daemon accepts
+  only shell-safe values, because the Makefile pastes them into commands unquoted, and masks the password in the log.
+- The containers run as root. Files they write into the repo are root-owned, so anything the daemon has to read
+  must be world-readable (SIL logs are created 0644, and the sim entrypoint chowns `logs-mockup/` on exit).
 - Sim scripts and the SIL container contract are documented in
   `../indiflight/support/simulation/AGENTS.md`. Daemon changes need a matching commit in the firmware repo.
 

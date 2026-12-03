@@ -66,6 +66,19 @@
                 </label>
             </div>
 
+            <!-- make target: the hex for this flasher, or flashing on a companion computer -->
+            <UFormField v-if="store.remoteTargets.length" :label="$t('localBuildGoal')" size="sm">
+                <USelect
+                    :model-value="store.options.target ?? HEX_GOAL"
+                    :items="goalItems"
+                    size="sm"
+                    class="min-w-96 font-mono"
+                    :disabled="busy"
+                    @update:model-value="(v) => (store.options.target = v === HEX_GOAL ? null : v)"
+                />
+            </UFormField>
+            <RemoteEnvEditor v-if="store.options.target" :disabled="busy" />
+
             <div class="flex flex-wrap items-center gap-2">
                 <UButton
                     color="success"
@@ -74,13 +87,13 @@
                     :disabled="busy || !store.board"
                     @click="onBuild"
                 >
-                    {{ $t("localBuildCompile") }}
+                    {{ $t(store.options.target ? "localBuildCompileRemote" : "localBuildCompile") }}
                 </UButton>
                 <UButton v-if="store.building" color="error" variant="soft" icon="i-lucide-x" @click="store.cancel()">
                     {{ $t("cancel") }}
                 </UButton>
                 <UButton
-                    v-if="store.job?.state === 'success'"
+                    v-if="store.job?.state === 'success' && hasHex"
                     variant="soft"
                     icon="i-lucide-download"
                     :loading="loading"
@@ -89,7 +102,7 @@
                 >
                     {{ $t("localBuildLoadIntoFlasher") }}
                 </UButton>
-                <label class="flex items-center gap-2 text-xs">
+                <label v-if="!store.options.target" class="flex items-center gap-2 text-xs">
                     <USwitch v-model="autoLoad" size="xs" />
                     {{ $t("localBuildAutoLoad") }}
                 </label>
@@ -132,6 +145,7 @@ import { computed, inject, nextTick, onMounted, ref, watch } from "vue";
 import UiBox from "@/components/elements/UiBox.vue";
 import BuildConfigPreview from "./BuildConfigPreview.vue";
 import DaemonConnection from "./DaemonConnection.vue";
+import RemoteEnvEditor from "./RemoteEnvEditor.vue";
 import { useLocalBuildStore } from "@/stores/localBuild";
 import { gui_log } from "@/js/gui_log";
 import { i18n } from "@/js/localization";
@@ -156,6 +170,15 @@ const debugItems = [
     { label: "INFO (-O2 + symbols)", value: "INFO" },
     { label: "GDB (-O0 + symbols)", value: "GDB" },
 ];
+
+// USelect cannot hold null either
+const HEX_GOAL = "__hex__";
+const GOAL_LABELS = { remote_flash_swd: "localBuildGoalSwd", remote_flash_dfu: "localBuildGoalDfu" };
+const goalItems = computed(() => [
+    { label: `hex: ${$t("localBuildGoalHex")}`, value: HEX_GOAL },
+    ...store.remoteTargets.map((t) => ({ label: `${t}: ${$t(GOAL_LABELS[t] ?? "localBuildGoalRemote")}`, value: t })),
+]);
+const hasHex = computed(() => !!store.job?.artifacts?.some((a) => a.kind === "hex"));
 
 const busy = computed(() => store.building || store.status === "connecting");
 const autoLoad = ref(true);

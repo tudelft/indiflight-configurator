@@ -10444,6 +10444,51 @@
     "localBuildDirty": {
         "message": "uncommitted changes"
     },
+    "localBuildGoal": {
+        "message": "Make target"
+    },
+    "localBuildGoalHex": {
+        "message": "build, then flash from this browser"
+    },
+    "localBuildGoalSwd": {
+        "message": "build, then flash over SWD on a companion computer"
+    },
+    "localBuildGoalDfu": {
+        "message": "build, then flash over DFU on a companion computer"
+    },
+    "localBuildGoalRemote": {
+        "message": "build, then flash on a companion computer"
+    },
+    "localBuildCompileRemote": {
+        "message": "Compile and flash remotely"
+    },
+    "localBuildRemoteTitle": {
+        "message": "Companion computer (remote.env)"
+    },
+    "localBuildRemoteNote": {
+        "message": "make copies the firmware over SSH to this computer and flashes it there: SWD with openocd, DFU with dfu-util. The settings live in remote.env in the firmware folder. Compiling saves your changes there; other lines in the file stay as they are."
+    },
+    "localBuildRemoteChars": {
+        "message": "The Makefile passes these values to the shell unquoted, so spaces, quotes, $, ;, &, |, \\, ~ and backticks are not allowed."
+    },
+    "localBuildRemoteMissing": {
+        "message": "remote.env does not exist yet"
+    },
+    "localBuildRemoteUnsaved": {
+        "message": "not saved"
+    },
+    "localBuildRemoteSave": {
+        "message": "Save"
+    },
+    "localBuildRemoteReloadTitle": {
+        "message": "Read remote.env from disk again; discards unsaved changes"
+    },
+    "localBuildRemoteShowPassword": {
+        "message": "Show password"
+    },
+    "localBuildRemoteHidePassword": {
+        "message": "Hide password"
+    },
     "localBuildDockerUnavailable": {
         "message": "Docker unavailable"
     },

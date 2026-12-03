@@ -81,8 +81,29 @@ export class LocalBuilderClient {
     }
 
     /**
+     * remote.env in the firmware folder: the companion computer the remote_flash_* make targets flash on.
+     * @returns {Promise<{path: string, exists: boolean, values: Record<string, string>}>}
+     */
+    remoteEnv() {
+        return this.json("/api/remote-env");
+    }
+
+    /**
+     * @param {Record<string, string>} values  REMOTE_IP, REMOTE_USER and/or REMOTE_PASSWORD
+     * @returns {Promise<{path: string, exists: boolean, values: Record<string, string>}>}
+     */
+    saveRemoteEnv(values) {
+        return this.json("/api/remote-env", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ values }),
+        });
+    }
+
+    /**
      * @param {{board: string, profile: string | null, boardText?: string, profileText?: string,
-     *          debug?: string | null, extraFlags?: string, clean?: boolean}} request
+     *          debug?: string | null, extraFlags?: string, clean?: boolean,
+     *          target?: "remote_flash_swd" | "remote_flash_dfu" | null}} request
      * @returns {Promise<{id: string}>}
      */
     startBuild(request) {
