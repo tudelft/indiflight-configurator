@@ -10,6 +10,7 @@ import FileSystem from "../js/FileSystem";
 import { i18n } from "../js/localization";
 import { useConnectionStore } from "../stores/connection";
 import { useLogbookStore } from "../stores/logbook";
+import { concat, inspectStartTime, MAX_HEADER_BYTES, startTimePatcher } from "../js/indiflight/blackboxStartTime";
 
 // Same request size as the dataflash download; the FC truncates to what fits in its MSP buffer.
 export const BLACKBOX_LOG_BLOCK_SIZE = 4096;
@@ -51,6 +52,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * @param {string} options.name
  * @param {(data: DataView, offset: number) => (void|Promise<void>)} options.onChunk - awaited before the next read
  * @param {() => boolean} [options.isCancelled]
+ * @param {() => boolean} [options.isDone] - asked after each chunk; true stops the read before the end of the file
  * @param {number} [options.blockSize]
  * @param {number} [options.maxRetries]
  * @param {number} [options.ioRetryDelayMs]
@@ -64,6 +66,7 @@ export async function readBlackboxLogFile({
     name,
     onChunk,
     isCancelled = () => false,
+    isDone = () => false,
     blockSize = BLACKBOX_LOG_BLOCK_SIZE,
     maxRetries = BLACKBOX_LOG_MAX_RETRIES,
     ioRetryDelayMs = IO_RETRY_DELAY_MS,
@@ -118,6 +121,9 @@ export async function readBlackboxLogFile({
 
         await onChunk(reply.data, offset);
         offset += reply.data.byteLength;
+        if (isDone()) {
+            return offset;
+        }
     }
 }
 
@@ -255,14 +261,29 @@ export async function eraseAllBlackboxLogs(
     onProgress(100);
 }
 
-// Virtual-mode stand-in for the FC: onboard flash with a short scan and a few logs filled with a byte pattern.
+// Virtual-mode stand-in for the FC: onboard flash with a short scan and a few logs, each a header and a byte pattern.
+// The second was recorded before the clock was set.
 const VIRTUAL_LOG_SIZES = [183_476, 1_254_013, 42_123];
+const VIRTUAL_LOG_STARTS = [
+    "2026-01-02T10:00:00.000+00:00",
+    "0000-01-01T00:00:00.000+00:00",
+    "2026-01-02T12:00:00.000+00:00",
+];
+
+function virtualLogHeader(index) {
+    return new TextEncoder().encode(
+        "H Product:Blackbox flight data recorder by Nicholas Sherlock\n" +
+            "H Firmware type:Cleanflight\n" +
+            `H Log start datetime:${VIRTUAL_LOG_STARTS[index]}\n`,
+    );
+}
 const virtualFc = { logs: null, scanPercent: 0, erasePercent: null };
 
 function virtualLogs() {
     virtualFc.logs ??= VIRTUAL_LOG_SIZES.map((size, i) => ({
         name: `LOG${String(i + 1).padStart(5, "0")}.BFL`,
         size,
+        header: virtualLogHeader(i),
         fatDate: 0,
         fatTime: 0,
         timestamp: null,
@@ -292,7 +313,9 @@ const virtualApi = {
         await delay(5);
         const bytes = new Uint8Array(Math.max(0, Math.min(blockSize, log.size - offset)));
         for (let i = 0; i < bytes.length; i++) {
-            bytes[i] = (offset + i) & 0xff;
+            const at = offset + i;
+            // an I frame marker ends the header
+            bytes[i] = at < log.header.length ? log.header[at] : at === log.header.length ? 0x49 : at & 0xff;
         }
         return { status: BLACKBOX_LOG_STATUS.OK, address: offset, data: new DataView(bytes.buffer), retry: false };
     },
@@ -408,6 +431,9 @@ export function useBlackboxLogs() {
     // Upload to the log database per file name: {state: "uploading"|"uploaded"|"skipped"|"failed", error?}
     const uploads = ref({});
     const progress = shallowRef(null);
+    // Logs to download that have no plausible start time: {logs: [{name, after, before}], resolve(times|null)}.
+    // after/before are the start times of the nearest selected logs with one, as a hint.
+    const startTimeRequest = shallowRef(null);
     let cancelRequested = false;
     let disposed = false;
 
@@ -666,22 +692,88 @@ export function useBlackboxLogs() {
         setUpload(name, state, error);
     }
 
-    function queueUpload(name, bytes) {
+    function queueUpload(name, bytes, dump) {
         setUpload(name, "queued");
-        // Taken now, not when the upload runs: the first log of a batch gets the dump and no other does
-        const dump = logbook.takeConfigDump();
         const tags = logbook.uploadTags("blackbox");
         uploadQueue = uploadQueue.then(() => uploadLog(name, bytes, dump ? [dump] : [], tags));
         return uploadQueue;
     }
 
-    async function downloadOne(entry, target, session) {
+    /** Read only as much of a log as it takes to find its start time; see inspectStartTime. */
+    async function probeStartTime(entry) {
+        let bytes = new Uint8Array(0);
+        let found = { status: "incomplete" };
+        await readBlackboxLogFile({
+            read: api().read,
+            name: entry.name,
+            isCancelled: () => cancelRequested,
+            onChunk: (data) => {
+                bytes = concat([bytes, new Uint8Array(data.buffer, data.byteOffset, data.byteLength)]);
+            },
+            isDone: () => {
+                found = inspectStartTime(bytes);
+                return found.status !== "incomplete" || bytes.length >= MAX_HEADER_BYTES;
+            },
+        });
+        return found.status === "incomplete" ? inspectStartTime(bytes, true) : found;
+    }
+
+    /**
+     * Ask the user for the start time of every log in `entries` that has no plausible one.
+     *
+     * @returns {Promise<Map<string, Date>|null>} the times by log name, null when the user cancelled
+     */
+    async function askStartTimes(entries) {
+        const found = new Map();
+        connectionStore.pauseLiveData();
+        try {
+            for (const entry of entries) {
+                found.set(entry.name, await probeStartTime(entry));
+            }
+        } finally {
+            connectionStore.resumeLiveData();
+            await close();
+        }
+        const missing = entries.filter((e) => ["invalid", "missing"].includes(found.get(e.name).status));
+        if (missing.length === 0) {
+            return new Map();
+        }
+        // entries are in log order
+        const dates = entries.map((e) => (found.get(e.name).status === "ok" ? found.get(e.name).date : null));
+        const logs = missing.map(({ name }) => {
+            const at = entries.findIndex((e) => e.name === name);
+            return {
+                name,
+                after: dates.slice(0, at).findLast(Boolean) ?? null,
+                before: dates.slice(at + 1).find(Boolean) ?? null,
+            };
+        });
+        return new Promise((resolve) => {
+            startTimeRequest.value = {
+                logs,
+                resolve: (times) => {
+                    startTimeRequest.value = null;
+                    resolve(times);
+                },
+            };
+        });
+    }
+
+    async function downloadOne(entry, target, session, dump = null) {
         const file = target ?? (await FileSystem.createFileInDirectory(session.directory, entry.name));
         const writable = await FileSystem.openFile(file);
         setResult(entry.name, "downloading");
 
         let received = 0;
         const keep = logbook.autoUpload && logbook.configured ? [] : null;
+        // Disk and upload get the same bytes, so the log database recognises the saved file
+        const patcher = startTimePatcher(session.startTimes.get(entry.name) ?? null);
+        const write = async (parts) => {
+            for (const part of parts) {
+                keep?.push(part);
+                await FileSystem.writeChunck(writable, new Blob([part]));
+            }
+        };
         try {
             received = await readBlackboxLogFile({
                 read: api().read,
@@ -689,12 +781,16 @@ export function useBlackboxLogs() {
                 isCancelled: () => cancelRequested,
                 onChunk: async (data) => {
                     // Copy: the reply's buffer is not ours to keep.
-                    keep?.push(new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)));
-                    await FileSystem.writeChunck(writable, new Blob([data]));
+                    await write(
+                        patcher.push(
+                            new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)),
+                        ),
+                    );
                     received += data.byteLength;
                     trackChunk(session, received, data.byteLength);
                 },
             });
+            await write(patcher.finish());
             await FileSystem.closeFile(writable);
         } catch (error) {
             await FileSystem.abortFile(writable, file).catch((abortError) =>
@@ -713,23 +809,42 @@ export function useBlackboxLogs() {
         setResult(entry.name, ok ? "done" : "mismatch", received);
         // An incomplete log is not worth sending to the shared database.
         if (keep && ok) {
-            queueUpload(entry.name, new Blob(keep));
+            queueUpload(entry.name, new Blob(keep), dump);
         }
         return ok;
     }
 
     async function downloadSelected() {
-        const entries = selectedFiles.value;
+        // Oldest first, although the list shows newest first: the log database numbers flights in upload order.
+        const entries = [...selectedFiles.value].sort((a, b) => a.name.localeCompare(b.name));
         if (busy.value || entries.length === 0) {
             return;
         }
 
-        // Set before the (async) save dialogs so a second click cannot start a parallel download.
+        // Set before the (async) dialogs so a second click cannot start a parallel download.
         downloading.value = true;
+        cancelRequested = false;
+        message.value = null;
+        let startTimes;
+        try {
+            startTimes = await askStartTimes(entries);
+        } catch (error) {
+            downloading.value = false;
+            const cancelled = error instanceof BlackboxLogError && error.kind === "cancelled";
+            if (!cancelled && !isMspCancelled(error)) {
+                console.error("Failed to read the blackbox log headers", error);
+            }
+            message.value = { type: cancelled ? "info" : "error", ...describeError(error) };
+            return;
+        }
+        if (!startTimes) {
+            downloading.value = false;
+            return;
+        }
         let session;
         try {
             const targets = await pickTargets(entries);
-            session = { ...targets, startTime: performance.now(), doneBytes: 0 };
+            session = { ...targets, startTimes, startTime: performance.now(), doneBytes: 0 };
         } catch (error) {
             downloading.value = false;
             if (error?.name !== "AbortError") {
@@ -744,6 +859,8 @@ export function useBlackboxLogs() {
         }
 
         startTransfer(entries);
+        // The configuration dump goes to the newest log of the batch only, the one most likely flown with it.
+        const dump = logbook.autoUpload && logbook.configured ? logbook.takeConfigDump() : null;
         const mismatches = [];
         const failures = [];
 
@@ -751,7 +868,8 @@ export function useBlackboxLogs() {
             for (const [index, entry] of entries.entries()) {
                 setFileProgress(entries, index, session);
                 try {
-                    if (!(await downloadOne(entry, session.files.get(entry.name), session))) {
+                    const newest = index === entries.length - 1;
+                    if (!(await downloadOne(entry, session.files.get(entry.name), session, newest ? dump : null))) {
                         mismatches.push(entry.name);
                     }
                 } catch (error) {
@@ -904,6 +1022,7 @@ export function useBlackboxLogs() {
      */
     function dispose() {
         disposed = true;
+        startTimeRequest.value?.resolve(null);
         if (downloading.value) {
             cancel();
         } else if (!erasing.value) {
@@ -930,6 +1049,7 @@ export function useBlackboxLogs() {
         results,
         uploads,
         progress,
+        startTimeRequest,
         storageSupported,
         storageIssueKey,
         setSelected,

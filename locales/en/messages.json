@@ -4490,6 +4490,39 @@
     "blackboxLogsError": {
         "message": "Error: {{errorMessage}}"
     },
+    "blackboxLogsStartTimeTitle": {
+        "message": "When were these logs recorded?"
+    },
+    "blackboxLogsStartTimeText": {
+        "message": "The flight controller's clock was not set when it recorded these logs, so they have no start time. The log database dates and sorts flights by it. Enter roughly when each log started; it is written into the log's header before it is saved or uploaded."
+    },
+    "blackboxLogsStartTimeInput": {
+        "message": "Start time of {{name}}"
+    },
+    "blackboxLogsStartTimeBetween": {
+        "message": "Between {{after}} and {{before}}, going by the logs around it"
+    },
+    "blackboxLogsStartTimeAfter": {
+        "message": "After {{after}}, going by the log before it"
+    },
+    "blackboxLogsStartTimeBefore": {
+        "message": "Before {{before}}, going by the log after it"
+    },
+    "blackboxLogsStartTimeInvalid": {
+        "message": "Not a plausible time: it must be after 2020 and not in the future."
+    },
+    "blackboxLogsStartTimeOrder": {
+        "message": "Out of order with the log numbers: the flights will not sort in the order they were flown."
+    },
+    "blackboxLogsStartTimeCancel": {
+        "message": "Cancel"
+    },
+    "blackboxLogsStartTimeOk": {
+        "message": "Download"
+    },
+    "logbookUploadNoStartTime": {
+        "message": "The log has no plausible start time, so the log database could not date or sort its flights. Download it from the Blackbox tab, which asks for one."
+    },
     "blackboxLogsSaveLocationFailed": {
         "message": "Could not open the save location: {{errorMessage}}"
     },

@@ -25,6 +25,20 @@ async function flush() {
     }
 }
 
+// The start-time dialog (teleported to the body) for the virtual LOG00002, which has no start time
+const startTimeInput = () => document.body.querySelector("input[aria-label^='blackboxLogsStartTimeInput']");
+const bodyButton = (label) => [...document.body.querySelectorAll("button")].find((b) => b.textContent.includes(label));
+
+async function answerStartTime(value = "2026-01-02T11:00") {
+    await vi.waitFor(() => expect(startTimeInput()).toBeTruthy(), { timeout: 3000 });
+    const input = startTimeInput();
+    input.value = value;
+    input.dispatchEvent(new Event("input"));
+    await flush();
+    bodyButton("blackboxLogsStartTimeOk").click();
+    await flush();
+}
+
 describe("BlackboxLogsPanel (virtual mode)", () => {
     let container;
     let app;
@@ -161,17 +175,98 @@ describe("BlackboxLogsPanel (virtual mode)", () => {
         container.querySelector("button[role='checkbox']").click();
         await flush();
         [...container.querySelectorAll("button")].find((b) => b.textContent.includes("blackboxLogsDownload")).click();
+        await answerStartTime();
 
         await vi.waitFor(() => expect(abortFile).toHaveBeenCalled(), { timeout: 3000 });
         await flush();
 
         expect(pickSaveFile).not.toHaveBeenCalled();
         expect(create).toHaveBeenCalledTimes(1);
-        expect(create).toHaveBeenCalledWith(directory, "LOG00003.BFL");
-        expect(abortFile).toHaveBeenCalledWith("writable", { name: "LOG00003.BFL" });
+        expect(create).toHaveBeenCalledWith(directory, "LOG00001.BFL");
+        expect(abortFile).toHaveBeenCalledWith("writable", { name: "LOG00001.BFL" });
         expect(closeFile).not.toHaveBeenCalled();
         expect(container.textContent).toContain("blackboxLogsCancelled");
         expect(container.textContent).toContain("blackboxLogsStateCancelled");
+    });
+
+    describe("logs without a start time", () => {
+        function download(name) {
+            const row = [...container.querySelectorAll("tbody tr")].find((r) => r.textContent.includes(name));
+            row.querySelector("button[role='checkbox']").click();
+        }
+        const downloadButton = () =>
+            [...container.querySelectorAll("button")].find((b) => b.textContent.includes("blackboxLogsDownload"));
+
+        it("asks before anything is saved, and saves nothing when cancelled", async () => {
+            const pickSaveFile = vi.spyOn(FileSystem, "pickSaveFile");
+            download("LOG00002.BFL");
+            await flush();
+            downloadButton().click();
+            await vi.waitFor(() => expect(startTimeInput()).toBeTruthy(), { timeout: 3000 });
+            expect(pickSaveFile).not.toHaveBeenCalled();
+
+            bodyButton("blackboxLogsStartTimeCancel").click();
+            await flush();
+            expect(startTimeInput()).toBeNull();
+            expect(pickSaveFile).not.toHaveBeenCalled();
+            expect(downloadButton().disabled).toBe(false);
+        });
+
+        it("does not ask for a log that has one", async () => {
+            vi.spyOn(FileSystem, "pickSaveFile").mockResolvedValue({ name: "LOG00003.BFL" });
+            vi.spyOn(FileSystem, "openFile").mockResolvedValue("writable");
+            vi.spyOn(FileSystem, "writeChunck").mockResolvedValue();
+            const closeFile = vi.spyOn(FileSystem, "closeFile").mockResolvedValue();
+            download("LOG00003.BFL");
+            await flush();
+            downloadButton().click();
+            await vi.waitFor(() => expect(closeFile).toHaveBeenCalled(), { timeout: 3000 });
+            expect(startTimeInput()).toBeNull();
+        });
+
+        it("cannot go on without a plausible time", async () => {
+            download("LOG00002.BFL");
+            await flush();
+            downloadButton().click();
+            await vi.waitFor(() => expect(startTimeInput()).toBeTruthy(), { timeout: 3000 });
+            expect(bodyButton("blackboxLogsStartTimeOk").disabled).toBe(true);
+            const input = startTimeInput();
+            input.value = "1999-05-01T10:00";
+            input.dispatchEvent(new Event("input"));
+            await flush();
+            expect(document.body.textContent).toContain("blackboxLogsStartTimeInvalid");
+            expect(bodyButton("blackboxLogsStartTimeOk").disabled).toBe(true);
+            bodyButton("blackboxLogsStartTimeCancel").click();
+            await flush();
+        });
+
+        it("saves and uploads the same patched log", async () => {
+            Object.assign(useLogbookStore(), { url: "https://logs.example.org", token: "logdb_x", autoUpload: true });
+            const upload = vi
+                .spyOn(LogbookClient.prototype, "upload")
+                .mockResolvedValue({ status: "accepted", ingestId: 3 });
+            const saved = [];
+            vi.spyOn(FileSystem, "pickSaveFile").mockResolvedValue({ name: "LOG00002.BFL" });
+            vi.spyOn(FileSystem, "openFile").mockResolvedValue("writable");
+            vi.spyOn(FileSystem, "writeChunck").mockImplementation(async (_w, blob) => saved.push(blob));
+            vi.spyOn(FileSystem, "closeFile").mockResolvedValue();
+
+            download("LOG00002.BFL");
+            await flush();
+            downloadButton().click();
+            await answerStartTime("2026-01-02T11:00");
+            await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(1), { timeout: 5000 });
+
+            const disk = new Uint8Array(await new Blob(saved).arrayBuffer());
+            const sent = new Uint8Array(await upload.mock.calls[0][1].arrayBuffer());
+            expect(sent).toEqual(disk);
+            expect(disk.length).toBe(1_254_013);
+            const text = new TextDecoder("latin1").decode(disk.subarray(0, 300));
+            const start = /H Log start datetime:([^\n]*)\n/.exec(text)[1];
+            expect(new Date(start).getTime()).toBe(new Date("2026-01-02T11:00").getTime());
+            // the frames after the header are untouched
+            expect(disk[1_000_000]).toBe(1_000_000 & 0xff);
+        });
     });
 
     function openButton(name, label) {
@@ -285,12 +380,15 @@ describe("BlackboxLogsPanel (virtual mode)", () => {
             [...container.querySelectorAll("button")]
                 .find((b) => b.textContent.includes("blackboxLogsDownload"))
                 .click();
+            await answerStartTime();
 
             await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(3), { timeout: 5000 });
+            // Oldest first, so the log database numbers the flights in log order; the dump goes to the newest
+            expect(upload.mock.calls.map((c) => c[0])).toEqual(["LOG00001.BFL", "LOG00002.BFL", "LOG00003.BFL"]);
             const attachments = upload.mock.calls.map((c) => c[2]);
-            expect(attachments.map((a) => a.length)).toEqual([1, 0, 0]);
-            expect(attachments[0][0].name).toBe("config_dump_all.txt");
-            expect(await attachments[0][0].data.text()).toBe("set a = 1");
+            expect(attachments.map((a) => a.length)).toEqual([0, 0, 1]);
+            expect(attachments[2][0].name).toBe("config_dump_all.txt");
+            expect(await attachments[2][0].data.text()).toBe("set a = 1");
             expect(useLogbookStore().configDump).toBeNull();
             await flush();
             expect(switchButton().getAttribute("aria-checked")).toBe("false");

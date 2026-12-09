@@ -2,6 +2,8 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { get as getConfig, set as setConfig } from "@/js/ConfigStorage";
 import { cleanTags, LogbookClient, normalizeServerUrl } from "@/js/indiflight/logbookClient";
+import { inspectStartTime, MAX_HEADER_BYTES } from "@/js/indiflight/blackboxStartTime";
+import { i18n } from "@/js/localization";
 
 const STORAGE_KEY = "logbook";
 
@@ -103,6 +105,19 @@ export const useLogbookStore = defineStore("logbook", () => {
     }
 
     /**
+     * Whether a blackbox log has a plausible start time; the log database dates and sorts flights by it. Other files
+     * pass.
+     *
+     * @param {Blob|Uint8Array} bytes
+     */
+    async function hasStartTime(bytes) {
+        const head = bytes instanceof Blob ? bytes.slice(0, MAX_HEADER_BYTES) : bytes.subarray(0, MAX_HEADER_BYTES);
+        const data = head instanceof Blob ? new Uint8Array(await head.arrayBuffer()) : head;
+        const { status } = inspectStartTime(data, (bytes.size ?? bytes.byteLength) <= MAX_HEADER_BYTES);
+        return status !== "invalid" && status !== "missing";
+    }
+
+    /**
      * Upload one log; never throws, so a caller can queue uploads without handling each failure.
      *
      * @param {string} name  file name, before the folder is applied
@@ -114,6 +129,9 @@ export const useLogbookStore = defineStore("logbook", () => {
      */
     async function upload(name, bytes, attachments = [], tagNames = []) {
         try {
+            if (!(await hasStartTime(bytes))) {
+                return { state: "failed", error: i18n.getMessage("logbookUploadNoStartTime") };
+            }
             const { status, attachError } = await client().upload(storedName(name), bytes, attachments, tagNames);
             if (attachError) {
                 return { state: "partial", error: attachError };

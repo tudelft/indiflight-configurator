@@ -139,6 +139,8 @@
             <ConfigDumpSwitch class="mt-4" :disabled="busy" />
         </div>
 
+        <StartTimeDialog :request="startTimeRequest" />
+
         <UModal
             :open="confirmEraseOpen"
             :title="$t('blackboxLogsEraseConfirmTitle')"
@@ -259,6 +261,7 @@ import ConfigDumpSwitch from "@/components/logbook/ConfigDumpSwitch.vue";
 import LogbookSettings from "@/components/logbook/LogbookSettings.vue";
 import LogbookTags from "@/components/logbook/LogbookTags.vue";
 import LogbookUploadState from "@/components/logbook/LogbookUploadState.vue";
+import StartTimeDialog from "@/components/onboard-logging/StartTimeDialog.vue";
 import { useLogbookStore } from "@/stores/logbook";
 
 const { t } = useTranslation();
@@ -282,6 +285,7 @@ const {
     results,
     uploads,
     progress,
+    startTimeRequest,
     storageIssueKey,
     setSelected,
     setAllSelected,
