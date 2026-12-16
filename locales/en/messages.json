@@ -1435,6 +1435,10 @@
         "message": "The EKF is in use but has not converged, or the geofence is in an error state or triggered",
         "description": "Message that pops up to describe the Indiflight EKF_OR_SETPOINT arming disable flag"
     },
+    "initialSetupArmingDisableFlagsTooltipFAULT": {
+        "message": "The firmware recorded a crash (fault). Arming stays blocked until the record is cleared: CLI 'fault' shows it, 'fault clear' then 'save' clears it (or a full chip erase)",
+        "description": "Message that pops up to describe the Indiflight FAULT arming disable flag (bit 16, upstream's MSP)"
+    },
     "initialSetupArmingDisableFlagsTooltipARM_SWITCH": {
         "message": "One of the others disarm flags is active when arming",
         "description": "Message that pops up to describe the ARM_SWITCH arming disable flag"

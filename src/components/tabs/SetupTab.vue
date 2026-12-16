@@ -422,6 +422,8 @@ const prepareDisarmFlags = function () {
     }
 
     if (isIndiflight(cfg)) {
+        // Indiflight never sets upstream's MSP flag (bit 16) and uses that bit for a recorded firmware fault
+        replaceArrayElement(elements, "MSP", "FAULT");
         addArrayElementsAfter(elements, "MOTOR_PROTOCOL", [
             "WAITING_FOR_THROW",
             "THROW_NOT_READY",
