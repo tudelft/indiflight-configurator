@@ -33,6 +33,18 @@ yarn install # this installs the dependency node modules
 yarn gulp debug # the builds the application using the debug profile and downloads the NWjs
 ```
 
+If the build stops with `Unable to download NWjs.`: the NW.js download site now redirects, and the old `nw-builder` used here does not follow redirects. Download NW.js by hand into the build cache, from the root of this repo, and build again:
+```bash
+NW=nwjs-sdk-v0.77.0-linux-x64.tar.gz # same version as in gulpfile.js
+curl -LO https://dl.nwjs.io/v0.77.0/$NW
+curl -L https://dl.nwjs.io/v0.77.0/SHASUMS256.txt | grep "$NW\$" | sha256sum -c # must print OK
+mkdir -p cache/0.77.0-sdk/linux64
+tar -xzf $NW --strip-components=1 -C cache/0.77.0-sdk/linux64
+rm $NW
+yarn gulp debug
+```
+Keep the `cache` folder, otherwise the download is tried again.
+
 In the future, you can run with either `yarn gulp debug` or with `./debug/betaflight-configurator/linux64/betaflight-configurator`.
 
 
