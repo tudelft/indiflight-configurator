@@ -173,6 +173,11 @@ export function FlightLog(logData) {
         return parser.sysConfig;
     };
 
+    /** @returns {{name: string, value: string}[]} the header lines of the open log, as written in it */
+    this.getHeaderLines = function () {
+        return parser.headerLines;
+    };
+
     this.setSysConfig = function (newSysConfig) {
         Object.assign(parser.sysConfig, newSysConfig);
     };

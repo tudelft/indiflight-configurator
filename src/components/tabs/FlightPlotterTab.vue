@@ -33,7 +33,17 @@
                 <UButton size="xs" variant="soft" icon="i-lucide-folder-open" @click="fileInput.click()">
                     {{ $t("flightPlotterOpen") }}
                 </UButton>
+                <UButton
+                    size="xs"
+                    :variant="headerOpen ? 'solid' : 'soft'"
+                    icon="i-lucide-file-text"
+                    :aria-pressed="headerOpen"
+                    @click="headerOpen = !headerOpen"
+                >
+                    {{ $t("flightPlotterHeader") }}
+                </UButton>
             </Teleport>
+            <LogHeaderPanel v-model:open="headerOpen" :lines="headerLines" />
 
             <div
                 v-if="loading || error"
@@ -58,6 +68,7 @@ import { inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } 
 import "flightplotter/style.css";
 import "uplot/dist/uPlot.min.css";
 import BaseTab from "./BaseTab.vue";
+import LogHeaderPanel from "./flight-plotter/LogHeaderPanel.vue";
 import GUI from "@/js/gui";
 import { i18n } from "@/js/localization";
 import { useFlightPlotterStore } from "@/stores/flightPlotter";
@@ -84,6 +95,8 @@ const logIndex = ref(null);
 const loading = ref(false);
 const error = ref("");
 const dragging = ref(false);
+const headerOpen = ref(false);
+const headerLines = shallowRef([]);
 
 let flightLog = null;
 let plotter = null;
@@ -167,6 +180,7 @@ async function showLog(index) {
         if (!flightLog.openLog(index)) {
             throw new Error(flightLog.getLogError(index) || $t("flightPlotterNoData"));
         }
+        headerLines.value = flightLog.getHeaderLines();
         // uPlot and three.js load with the first log, not with the app
         const [{ FlightPlotter }, { indiflightPlot, extraHeaders, adaptSavedLayout }] = await Promise.all([
             import("flightplotter"),

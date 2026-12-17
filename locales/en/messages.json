@@ -10763,6 +10763,24 @@
     "flightPlotterNoData": {
         "message": "No readable flight data in this file"
     },
+    "flightPlotterHeader": {
+        "message": "Header"
+    },
+    "flightPlotterHeaderTitle": {
+        "message": "Log header"
+    },
+    "flightPlotterHeaderFilter": {
+        "message": "Filter by name or value"
+    },
+    "flightPlotterHeaderSort": {
+        "message": "Sort alphabetically within groups"
+    },
+    "flightPlotterHeaderCopy": {
+        "message": "Copy the shown headers to the clipboard"
+    },
+    "flightPlotterHeaderCount": {
+        "message": "{{count}} headers in {{groups}} groups"
+    },
     "simulationEditNeedsToken": {
         "message": "The daemon runs with --no-token, so it refuses edited scripts: they run arbitrary Python with the firmware folder writable. Restart it with a token, or save the script in support/simulation."
     }

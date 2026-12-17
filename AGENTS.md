@@ -231,6 +231,9 @@ Add its `tab*` label in `locales/en/messages.json`. To switch tabs from code, ca
   and Capacitor builds, because those shells don't open such windows. The service worker has to ignore the
   `fp-popout` URL parameter (`ignoreURLParametersMatching` in `vite.config.js`), or its navigation fallback serves
   `index.html` to the pop-out. The dev server has no service worker, so test pop-outs on a production build too.
+- The toolbar's Header button shows the header lines as written in the log (`FlightLog.getHeaderLines()`, before the
+  parser renames headers into `sysConfig`). The grouping lives in `src/blackbox-viewer/header_groups.js`, which the
+  viewer's header dialog shares. Indiflight headers are grouped by prefix there.
 - Host controls (file name, log selector) are teleported into `plotter.toolbarSlot`. The theme follows `.dark` on
   `<html>` through a MutationObserver.
 

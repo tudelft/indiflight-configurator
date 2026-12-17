@@ -578,6 +578,8 @@ export function FlightLogParser(logData) {
     // Lets add the custom extensions
     const completeSysConfig = { ...defaultSysConfig, ...defaultSysConfigExtension };
     this.sysConfig = Object.create(completeSysConfig);
+    // the header lines as written in the log, before translateFieldName() and the parsing into sysConfig
+    this.headerLines = [];
 
     /*
      * Event handler of the signature (frameValid, frame, frameType, frameOffset, frameSize)
@@ -1119,8 +1121,10 @@ export function FlightLogParser(logData) {
 
         const lineEnd = stream.pos;
 
-        const fieldName = translateFieldName(asciiArrayToString(stream.data.subarray(lineStart, separatorPos)));
+        const rawName = asciiArrayToString(stream.data.subarray(lineStart, separatorPos));
+        const fieldName = translateFieldName(rawName);
         const fieldValue = asciiArrayToString(stream.data.subarray(separatorPos + 1, lineEnd));
+        this.headerLines.push({ name: rawName, value: fieldValue });
 
         const handler = HEADER_HANDLERS[fieldName];
         if (handler) {
@@ -1771,6 +1775,7 @@ export function FlightLogParser(logData) {
             ...defaultSysConfigExtension,
         };
         this.sysConfig = Object.create(completeSysConfig);
+        this.headerLines = [];
 
         this.frameDefs = {};
 

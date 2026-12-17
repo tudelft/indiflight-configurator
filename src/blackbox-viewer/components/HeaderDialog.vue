@@ -226,6 +226,7 @@ import {
     isBetaflightFamily,
 } from "../flightlog_fielddefs";
 import { getDebugModes } from "../../js/utils/debugModes";
+import { GROUP_ORDER, groupHeaders, sysConfigEntries } from "../header_groups";
 
 const open = defineModel("open", { type: Boolean, default: false });
 const cols = ref(null);
@@ -970,25 +971,6 @@ function saveHiddenPrefs() {
 }
 loadHiddenPrefs();
 
-// Group order for display
-const GROUP_ORDER = [
-    "PID Settings",
-    "PID Sliders",
-    "PID Controller",
-    "Feedforward",
-    "Rates",
-    "Rate Limits",
-    "Parameters",
-    "Motor / ESC",
-    "Gyro Filters",
-    "Dynamic Notch",
-    "RPM Filter",
-    "D-Term Filters",
-    "RC Smoothing",
-    "Features",
-    "Disabled Fields",
-];
-
 // --- Pane ordering and drag-and-drop ---
 
 const DEFAULT_PANE_ORDER = [...GROUP_ORDER];
@@ -1162,211 +1144,13 @@ function toggleAllGroups() {
     }
 }
 
-// Group assignment by sysConfig key
-const EXPLICIT_GROUPS = {
-    rollPID: "PID Settings",
-    pitchPID: "PID Settings",
-    yawPID: "PID Settings",
-    levelPID: "PID Settings",
-    altPID: "PID Settings",
-    velPID: "PID Settings",
-    magPID: "PID Settings",
-    posPID: "PID Settings",
-    posrPID: "PID Settings",
-    navrPID: "PID Settings",
-    rates_type: "Rates",
-    rates: "Rates",
-    rate_limits: "Rate Limits",
-    rc_rates: "Rates",
-    rc_expo: "Rates",
-    rcYawRate: "Rates",
-    rcYawExpo: "Rates",
-    d_max: "PID Controller",
-    d_max_gain: "PID Controller",
-    d_max_advance: "PID Controller",
-    tpa_rate: "PID Controller",
-    tpa_breakpoint: "PID Controller",
-    thrust_linear: "PID Controller",
-    pidSumLimit: "PID Controller",
-    pidSumLimitYaw: "PID Controller",
-    vbat_sag_compensation: "PID Controller",
-    vbat_pid_compensation: "PID Controller",
-    iterm_relax: "PID Controller",
-    iterm_relax_type: "PID Controller",
-    iterm_relax_cutoff: "PID Controller",
-    abs_control_gain: "PID Controller",
-    use_integrated_yaw: "PID Controller",
-    pidAtMinThrottle: "PID Controller",
-    features: "Features",
-    fields_disabled_mask: "Disabled Fields",
-    looptime: "Parameters",
-    gyro_sync_denom: "Parameters",
-    pid_process_denom: "Parameters",
-    debug_mode: "Parameters",
-    deadband: "Parameters",
-    yaw_deadband: "Parameters",
-    vbatscale: "Parameters",
-    vbatref: "Parameters",
-    vbatmincellvoltage: "Parameters",
-    vbatmaxcellvoltage: "Parameters",
-    vbatwarningcellvoltage: "Parameters",
-    minthrottle: "Parameters",
-    maxthrottle: "Parameters",
-    thrMid: "Parameters",
-    thrExpo: "Parameters",
-    yawRateAccelLimit: "Parameters",
-    rateAccelLimit: "Parameters",
-    setpointRelaxRatio: "Parameters",
-    pidController: "Parameters",
-    yaw_p_limit: "Parameters",
-    rollPitchItermResetRate: "Parameters",
-    yawItermResetRate: "Parameters",
-    itermThrottleGain: "Parameters",
-    ptermSetpointWeight: "Parameters",
-    dtermSetpointWeight: "Parameters",
-    H_sensitivity: "Parameters",
-    iterm_reset_offset: "Parameters",
-    airmode_activate_throttle: "Parameters",
-    acc_hardware: "Parameters",
-    baro_hardware: "Parameters",
-    mag_hardware: "Parameters",
-    currentMeter: "Parameters",
-    currentMeterOffset: "Parameters",
-    currentMeterScale: "Parameters",
-    gyro_to_use: "Parameters",
-    gyro_enabled_bitmask: "Parameters",
-    serialrx_provider: "RC Smoothing",
-    yaw_lpf_hz: "Gyro Filters",
-    digitalIdleOffset: "Motor / ESC",
-};
-
-const PREFIX_GROUPS = [
-    ["simplified_", "PID Sliders"],
-    ["ff_", "Feedforward"],
-    ["anti_gravity_", "PID Controller"],
-    ["tpa_low_", "PID Controller"],
-    ["gyro_rpm_", "RPM Filter"],
-    ["rpm_", "RPM Filter"],
-    ["dterm_rpm_", "RPM Filter"],
-    ["dyn_notch_", "Dynamic Notch"],
-    ["gyro_", "Gyro Filters"],
-    ["dterm_", "D-Term Filters"],
-    ["rc_smoothing_", "RC Smoothing"],
-    ["rc_interpolation", "RC Smoothing"],
-    ["motor", "Motor / ESC"],
-    ["throttle", "Motor / ESC"],
-    ["dshot", "Motor / ESC"],
-    ["dyn_idle_", "Motor / ESC"],
-    ["dynamic_idle", "Motor / ESC"],
-    ["unsynced_", "Motor / ESC"],
-    ["fast_pwm_", "Motor / ESC"],
-];
-
-function getHeaderGroup(key) {
-    if (EXPLICIT_GROUPS[key]) {
-        return EXPLICIT_GROUPS[key];
-    }
-    for (const [prefix, group] of PREFIX_GROUPS) {
-        if (key.startsWith(prefix)) {
-            return group;
-        }
-    }
-    return "Parameters";
-}
-
-function formatHeaderValue(val) {
-    if (val == null) {
-        return null;
-    }
-    if (Array.isArray(val)) {
-        if (val.every((v) => v == null)) {
-            return null;
-        }
-        return val.map((v) => (v == null ? "-" : String(v))).join(", ");
-    }
-    return String(val);
-}
-
-const HEADER_SKIP_KEYS = new Set([
-    "unknownHeaders",
-    "firmwareType",
-    "Craft_name",
-    "firmware",
-    "firmwareVersion",
-    "boardIdentifier",
-    "flightControllerIdentifier",
-    "flightControllerVersion",
-]);
-
-function buildGroupMap(s) {
-    const groups = {};
-    for (const key of Object.keys(s)) {
-        if (HEADER_SKIP_KEYS.has(key)) {
-            continue;
-        }
-        const formatted = formatHeaderValue(s[key]);
-        if (formatted == null) {
-            continue;
-        }
-        const group = getHeaderGroup(key);
-        if (!groups[group]) {
-            groups[group] = [];
-        }
-        groups[group].push({ name: key, value: formatted, group });
-    }
-    if (Array.isArray(s.unknownHeaders)) {
-        if (!groups["Parameters"]) {
-            groups["Parameters"] = [];
-        }
-        for (const h of s.unknownHeaders) {
-            groups["Parameters"].push({ name: h.name, value: String(h.value), group: "Parameters" });
-        }
-    }
-    return groups;
-}
-
-function filterAndSort(fields, query, sortAlpha) {
-    let result = fields;
-    if (query) {
-        result = result.filter((f) => f.name.toLowerCase().includes(query) || f.value.toLowerCase().includes(query));
-    }
-    if (sortAlpha && result.length > 0) {
-        result = [...result].sort((a, b) => a.name.localeCompare(b.name));
-    }
-    return result;
-}
-
-const groupedHeaders = computed(() => {
-    const groups = buildGroupMap(sc.value);
-    const q = headerSearch.value.trim().toLowerCase();
-    const result = [];
-
-    // Groups in defined order
-    for (const name of GROUP_ORDER) {
-        if (!groups[name]) {
-            continue;
-        }
-        const fields = filterAndSort(groups[name], q, headerSortAlpha.value);
-        if (fields.length > 0) {
-            result.push({ name, fields });
-        }
-    }
-    // Any groups not in GROUP_ORDER
-    for (const name of Object.keys(groups)) {
-        if (GROUP_ORDER.includes(name)) {
-            continue;
-        }
-        const fields = filterAndSort(groups[name], q, headerSortAlpha.value);
-        if (fields.length > 0) {
-            result.push({ name, fields });
-        }
-    }
-
-    if (headerSortGroups.value) {
-        result.sort((a, b) => a.name.localeCompare(b.name));
-    }
-    return result;
-});
+const groupedHeaders = computed(() =>
+    groupHeaders(sysConfigEntries(sc.value), {
+        query: headerSearch.value,
+        sortAlpha: headerSortAlpha.value,
+        sortGroups: headerSortGroups.value,
+    }),
+);
 
 const totalHeaderCount = computed(() => groupedHeaders.value.reduce((sum, g) => sum + g.fields.length, 0));
 </script>
