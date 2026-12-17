@@ -72,6 +72,7 @@ import LogHeaderPanel from "./flight-plotter/LogHeaderPanel.vue";
 import GUI from "@/js/gui";
 import { i18n } from "@/js/localization";
 import { useFlightPlotterStore } from "@/stores/flightPlotter";
+import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { FlightLog } from "@/blackbox-viewer/flightlog";
 import { flightLogToSI } from "@/blackbox-viewer/flightlog_si";
 import { FLIGHT_LOG_FLIGHT_MODE_NAME } from "@/blackbox-viewer/flightlog_fielddefs";
@@ -97,6 +98,7 @@ const error = ref("");
 const dragging = ref(false);
 const headerOpen = ref(false);
 const headerLines = shallowRef([]);
+useDocumentTitle(fileName);
 
 let flightLog = null;
 let plotter = null;

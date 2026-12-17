@@ -51,10 +51,19 @@ import BaseTab from "./BaseTab.vue";
 import GUI from "../../js/gui";
 import { initBlackboxViewer, destroyBlackboxViewer, setBlackboxViewerDark } from "../../blackbox-viewer/vue_init.js";
 import { useDataflashPull } from "../../composables/useDataflashPull";
+import { useDocumentTitle } from "../../composables/useDocumentTitle";
+import viewerPinia from "../../blackbox-viewer/pinia_instance.js";
+import { useAppStore } from "../../blackbox-viewer/stores/app.js";
+import { useLogStore } from "../../blackbox-viewer/stores/log.js";
 
 const rootRef = ref(null);
 let themeObserver = null;
 const dataflash = useDataflashPull();
+
+// the viewer keeps its own pinia; logFilename survives a remount, hasLog doesn't
+const viewerApp = useAppStore(viewerPinia);
+const viewerLog = useLogStore(viewerPinia);
+useDocumentTitle(() => (viewerLog.hasLog ? viewerApp.logFilename : ""));
 
 // The configurator drives dark mode by toggling `.dark` on <html>; mirror it into the viewer.
 function hostIsDark() {
